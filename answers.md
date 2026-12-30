@@ -1,112 +1,63 @@
-# Báo cáo thực hiện — Ex09 (Characterization Tests & Refactor `server/bookings.js`)
+# Báo cáo thực hiện — Ex10 (Review 2 lượt & Sửa lỗi tính năng lọc phòng theo số người)
 
-## 1. Bảng phân tích route API & trường hợp chưa có test (Pha 1)
+- **Commit tính năng được review (Pha 1):** `e9d663e` (`feat: filter rooms by capacity`)
+- **Yêu cầu gốc:** [`ex10/docs/feature-request.md`](../ex10/docs/feature-request.md)
+- **Bằng chứng review:** [`evidence/review-turn-a.txt`](evidence/review-turn-a.txt), [`evidence/review-turn-b.txt`](evidence/review-turn-b.txt)
+- **Bằng chứng test/build:** [`evidence/test-after-feature.txt`](evidence/test-after-feature.txt) (51/51 pass), [`evidence/test-after-fix.txt`](evidence/test-after-fix.txt) (**53/53 pass**, `vite build` pass)
 
-| Route / Method | Chức năng | Trạng thái test ban đầu (27 tests) | Đề xuất / Test đã bổ sung ở Pha 1 |
-|---|---|---|---|
-| `GET /api/health` | Kiểm tra server đang sống, trả `{ ok: true }` | Đã kiểm gián tiếp status `200` trong `safety.api.test.js` (chưa kiểm body) | Kiểm tra `200` và body đúng `{ ok: true }` |
-| `GET /api/rooms` | Lấy danh sách phòng sắp xếp theo `id` (không kèm `bookedSlots`) | **Chưa có test** | Test không truyền `?date`, kiểm tra thứ tự `id` và không có thuộc tính `bookedSlots` |
-| `GET /api/rooms?date=YYYY-MM-DD` | Lấy phòng kèm `bookedSlots` (`status = 'booked'`, sắp theo `start_time ASC`) | Test một phần (`booking.api.test.js` chỉ kiểm 1 slot ở phòng 1) | Test nhiều slot đã đặt (kiểm sort `startTime ASC`), loại trừ lịch đã hủy, và phòng trống `bookedSlots: []`; ghi nhận hành vi `?date=not-a-date` vẫn trả `200` |
-| `GET /api/bookings` | Lấy toàn bộ lịch họp join tên phòng, sắp `date, start_time, id ASC` | Chỉ gọi phụ trợ để tìm ID | Test format đủ 10 trường JSON và kiểm chứng thứ tự sắp xếp |
-| `GET /api/bookings?owner=<name>` | Lọc lịch theo người đặt (`owner`) | Chỉ gọi phụ trợ `?owner=Nam` | Test lọc chính xác theo `owner` (`Hà`), `owner` không tồn tại trả `[]`, `?owner=` rỗng trả tất cả |
-| `POST /api/bookings` (đặt 1 lịch) | Tạo 1 lịch đặt mới, kiểm tra hợp lệ và trùng giờ | Đã test happy path, lỗi `400` (`title` rỗng/khoảng trắng, ngày sai/không tồn tại, phòng không tồn tại, giờ bằng/ngược), trùng giờ `409`, JSON lỗi | Bổ sung test `owner` chỉ có khoảng trắng (`400`) và characterization test hành vi lưu nguyên `owner`/`title` chưa `trim()` |
-| `POST /api/bookings` (lặp hằng tuần) | Tạo chuỗi lặp 2–12 tuần trong transaction, hỗ trợ `skipConflicts` | Đã test `weeks: 1` (`400`), trùng một phần (`409`), `skipConflicts: true` (`201`) | Bổ sung test chuỗi sạch không trùng (`201`), trùng toàn bộ tuần (`409`), `weeks` > 12 / số thực / chuỗi / thiếu (`400`) |
-| `PATCH /api/bookings/:id/cancel` | Hủy 1 lịch hoặc hủy từ lịch đó trở về sau (`scope: 'following'`) | Đã test hủy đơn, hủy chuỗi từ lịch 2, hủy chuỗi qua quá khứ–hiện tại–tương lai, `404`, JSON lỗi `400`, `409` quá khứ/đang diễn ra | Bổ sung test body rỗng mặc định `single`, hủy lại lịch tương lai đã hủy (idempotent `200`, `cancelledIds: []`), `following` trên lịch đơn, `scope` lạ (`'all'`) rơi về `single`, `following` khi mọi lịch còn lại đều đã qua (`409`) |
-| `POST /api/bookings/:id/cancel` | Cũng được route hỗ trợ song song với `PATCH` | **Chưa có test** | Test gọi `POST` không kèm body, hủy thành công như `PATCH` |
-| `PATCH /api/bookings/:id/reschedule` | Đổi `startTime`/`endTime` cho lịch `booked` chưa bắt đầu | Đã test `404`, `400` giờ sai, `409` lịch đã hủy/quá khứ/đang diễn ra, `200` đổi giờ trống, `409` trùng giờ khác | Bổ sung test đổi sang khung giờ vừa được hủy (`200`), JSON lỗi (`400`), kiểm tra giờ trước khi tra DB (`400` thay vì `404` với ID không tồn tại) |
-| `POST /api/bookings/:id/reschedule` | Method không được hỗ trợ | **Chưa có test** | Test xác nhận trả `404 { error: 'Không tìm thấy' }` (không phải `405`) |
-| `GET /api/*` (route không tồn tại) | Fallback API | **Chưa có test** | Test `GET /api/unknown` trả `404 { error: 'Không tìm thấy' }` |
+---
 
-Tổng cộng đã bổ sung **16 characterization tests** trong [`tests/booking.characterization.test.js`](tests/booking.characterization.test.js) (vượt yêu cầu tối thiểu 3 trường hợp).
+## 1. Bảng gộp toàn bộ phát hiện từ Lượt A và Lượt B
 
-## 2. Danh sách hành vi lạ / bug tiềm ẩn phát hiện được (KHÔNG sửa trong refactor)
+| Phát hiện | Lượt nào thấy (A / B / Cả hai) | Đã tự kiểm chứng chưa | Đúng hay sai | Ghi chú kiểm chứng |
+|---|---|---|---|---|
+| 1. `GET /api/rooms` bỏ qua tham số `minCapacity` bị lặp (HTTP Parameter Pollution) — `server/bookings.js:24` | Cả hai (A & B) | Đã tự kiểm chứng | **Đúng** | Đã chạy `?minCapacity=8&minCapacity=abc` → `200 [2,3]`, `?minCapacity=1&minCapacity=20` → `200 [1,2,3]`, `?minCapacity=&minCapacity=abc` → `200 [1,2,3]`. Đã sửa: trả `400` (`DUPLICATE_CAPACITY_MESSAGE`). |
+| 2. Xử lý dấu `+` không nhất quán giữa URL thô và URL encode (`?minCapacity=+8` vs `%2B8`) — `server/bookings.js:24`, `src/capacity.js:7` | B | Đã tự kiểm chứng | **Đúng** | Đã chạy `?minCapacity=+8` → `200 [2,3]` (do `URLSearchParams` đổi `+` thành `' '`), còn `?minCapacity=%2B8` → `400`. Đã sửa: kiểm tra query thô, từ chối `+` chưa encode trong `minCapacity` (`400`). |
+| 3. Nhấp nháy dữ liệu cũ (stale rooms / empty state) khi chuyển `hợp lệ → không hợp lệ → hợp lệ` — `src/RoomsView.jsx:16-20, 111-118` | Cả hai (A & B) | Đã tự kiểm chứng (đọc luồng render React) | **Đúng** | Nhánh `!capacityResult.ok` không xóa `rooms` nên khi quay lại giá trị hợp lệ, 1 frame đầu trước effect vẫn hiện danh sách cũ. Đã sửa bằng `loadedKey` (`currentKey`) và reset `rooms` + `loadedKey`. |
+| 4. Thiếu test UI/component và nhiều edge case API (`param lặp`, `+8`, `1/6/7`, `08`, `%208%20`, `MAX_SAFE_INTEGER`, `cancelled`, `-0`, `NaN`, `Infinity`, `８`, `8%00`, không có `bookedSlots` khi thiếu `date`) — `tests/rooms-filter.test.js` | Cả hai (A & B) | Đã tự kiểm chứng | **Đúng** | Đã bổ sung toàn bộ unit & API edge case vào `tests/rooms-filter.test.js` (51 → 53 tests). Ghi chú: repo chưa cài `@testing-library/react`/Playwright nên chưa có test DOM tự động cho `RoomsView.jsx`. |
+| 5. Không debounce khi gõ `minCapacityInput` (gõ `100` bắn 3 request `1`, `10`, `100`) — `src/RoomsView.jsx:16-62` | A | Đã tự kiểm chứng (đọc `useEffect`) | **Đúng** | Đã sửa bằng debounce `200ms` cho `minCapacity`, vẫn validate lỗi và xóa lọc tức thì. |
+| 6. `parseMinCapacity` thiếu kiểm tra `typeof raw === 'string'` và chấp nhận NBSP `\u00a0` (`[]` → `null`, `[8]` → `8`, `Object.create(null)` ném `TypeError`, `'8\u00a0'` → `8`) — `src/capacity.js:7` | Cả hai (A & B) *(B sâu hơn)* | Đã tự kiểm chứng | **Đúng** | Đã chạy trực tiếp: `parseMinCapacity([8])` → `8`, `[]` → `null`, `Object.create(null)` throw `TypeError`, `'8\u00a0'` → `8`. Đã sửa: chặn non-string (trừ `null`/`undefined`) và chỉ trim whitespace ASCII `[ \t\r\n]+`. |
+| 7. Thông báo lỗi sai ngữ nghĩa khi số nguyên dương vượt `Number.MAX_SAFE_INTEGER` (ví dụ `9007199254740992`, `10000000000000000000`) — `src/capacity.js:15-17` | Cả hai (A & B) | Đã tự kiểm chứng | **Đúng** | Trước đây báo `"phải là số nguyên dương (từ 1 trở lên)"`. Đã sửa: tách riêng `CAPACITY_TOO_LARGE_MESSAGE = 'Số người dự họp quá lớn'`. |
+| 8. *(Lỗi cũ liên quan)* Xóa trắng ngày lọc khiến phòng đã đặt bị hiển thị `"Còn trống cả ngày"` (`date=&minCapacity=8` thiếu `bookedSlots`, UI fallback `[]`) — `server/bookings.js:33`, `src/RoomsView.jsx:28, 121` | B | Đã tự kiểm chứng | **Đúng** | Đã chạy `/api/rooms?date=&minCapacity=8` → `200` không có `bookedSlots`. Đã sửa ở `RoomsView.jsx` (hiện `"Vui lòng chọn ngày để xem khung giờ đã đặt."` thay vì `"Còn trống cả ngày"`, không sửa backend để giữ nguyên characterization test `GET /api/rooms` không `date`). |
+| 9. `width: 150px` trên `.filter-input` hơi hẹp cho `placeholder="Tất cả (VD: 8)"` — `src/styles.css:113-122` | A | Đã tự kiểm chứng (đọc CSS) | **Đúng** | Nội dung chỉ còn ~126px dễ cắt chữ. Đã sửa thành `width: 176px`. |
+| 10. Trạng thái focus và invalid dùng chung màu viền `#b3121b` — `src/styles.css:124-131` | B | Đã tự kiểm chứng (đọc CSS) | **Đúng** | Đã tách: focus hợp lệ dùng viền/outline xám `#4b5563`; invalid (kể cả khi focus) dùng `#b3121b` + nền `#fef2f2`. |
+| 11. Bố cục mobile hẹp (≤360px) khiến nút `Xóa lọc` rớt dòng lẻ loi — `src/styles.css:470-483` | B | Đã tự kiểm chứng (đọc CSS) | **Đúng** | Đã bọc input + `Xóa lọc` trong `.capacity-filter-controls` và xếp nhãn lên trên ở `@media (max-width: 600px)`. |
+| 12. UX/a11y nhỏ: `aria-describedby` không gắn cho `apiError`, mất focus khi bấm `Xóa lọc`, thiếu nút `Thử lại` khi lỗi API, nút `Xóa lọc` hiện cả khi chỉ có khoảng trắng — `src/RoomsView.jsx:88-112` | Cả hai (A & B) *(mỗi lượt thấy một phần)* | Đã tự kiểm chứng (đọc JSX) | **Đúng** | Đã sửa: gắn `aria-describedby={activeError ? 'room-filter-error' : undefined}`, trả focus về `inputRef` khi xóa lọc, thêm nút `Thử lại` với `retryToken`. Giữ hiện `Xóa lọc` khi `minCapacityInput !== ''` để người dùng vẫn xóa được dấu cách thừa. |
+| 13. Ẩn toàn bộ danh sách phòng khi nhập sai (`-5`/`abc`) — `src/RoomsView.jsx:111` | A | Đã tự kiểm chứng | **Đúng (trade-off UX)** | Không phải lỗi màn trắng (vẫn có tiêu đề, thanh lọc và báo lỗi đỏ rõ ràng); giữ nguyên để tránh hiển thị thẻ phòng gây hiểu nhầm với bộ lọc sai. |
+| 14. Giả định nghiệp vụ: nhập `0` bị từ chối (`400`, từ 1 trở lên) — `src/capacity.js:15` | A | Đã tự kiểm chứng | **Cần xác nhận nghiệp vụ** | Phù hợp với ngữ cảnh "số người dự họp" ≥ 1; cần hỏi lại chị Linh nếu muốn coi `0` là "không lọc". |
+| 15. Commit file log `evidence/test-after-feature.txt` vào git dễ lỗi thời — `evidence/test-after-feature.txt` | B | Đã tự kiểm chứng (đối chiếu đề bài) | **Sai (lệch bối cảnh bài tập)** | Đề bài Ex10 bắt buộc lưu và nộp `evidence/test-after-feature.txt` và `evidence/test-after-fix.txt` trong repo nên không chuyển sang `.gitignore`. |
 
-Trong quá trình đọc `server/index.js` và viết test giữ hành vi, đã phát hiện các điểm lạ sau (đã giữ nguyên 100% khi refactor):
+---
 
-1. **`GET /api/rooms?date=<invalid>` không kiểm tra định dạng ngày:** Truyền `?date=not-a-date` vẫn trả `200` với `bookedSlots: []` cho tất cả phòng thay vì `400`.
-2. **`POST /api/bookings` cho phép tạo lịch ở quá khứ hoặc đang diễn ra:** Không kiểm tra `isBookingNotStarted`, trong khi hủy và đổi giờ lại chặn (`409`). *(Lưu ý: bộ test gốc cũng dựa vào hành vi này để seed dữ liệu quá khứ/đang diễn ra.)*
-3. **`POST /api/bookings` không `trim()` `owner` và `title` khi lưu DB:** Hàm `isFilled()` có gọi `.trim()` để kiểm tra rỗng, nhưng câu lệnh `INSERT` vẫn ghi nguyên chuỗi có khoảng trắng đầu/cuối.
-4. **`POST /api/bookings` (đặt 1 lịch) không trả về `id` bản ghi mới:** Chỉ trả `{ ok: true }`, buộc client/test phải gọi thêm `GET /api/bookings`.
-5. **`POST /api/bookings` kiểm tra `repeatWeekly` kiểu truthy, không ép boolean nghiêm ngặt:** Giá trị chuỗi như `"false"` vẫn bị coi là `true`.
-6. **`POST /api/bookings` dùng `Number(roomId) || 0` khi kiểm phòng tồn tại nhưng truyền `roomId` thô vào `clashStmt`/`INSERT`:** Dựa vào type affinity của SQLite.
-7. **`PATCH|POST /api/bookings/:id/cancel` idempotent khi lịch tương lai đã hủy (`200`, `cancelledIds: []`):** Khác với `/reschedule` (trả `409`). Với lịch quá khứ đã hủy: `scope: 'single'` trả `409`, còn `scope: 'following'` không có `candidates` lại trả `200`.
-8. **`/cancel` âm thầm coi `scope` lạ (ví dụ `'all'`) là `'single'`:** Không báo lỗi `400`.
-9. **`/cancel` hỗ trợ cả `POST` lẫn `PATCH`:** Hai method cho cùng một thao tác cập nhật trạng thái.
-10. **`/cancel` với `scope: 'following'` luôn trả `{ ok: true, id: bookingId, status: 'cancelled', cancelledIds }`:** Ngay cả khi chính `bookingId` đó đã bắt đầu/qua và vẫn giữ nguyên trạng thái `'booked'` trong DB.
-11. **`/reschedule` kiểm tra `isValidTimeRange` trước khi kiểm tra ID có tồn tại:** Gửi giờ sai lên ID `999999` trả `400` thay vì `404`.
-12. **`/reschedule` với sai HTTP method (`POST`) trả `404` thay vì `405 Method Not Allowed`.**
-13. **`/reschedule` với body rỗng trả `'Giờ kết thúc phải sau giờ bắt đầu'` thay vì `'Dữ liệu không hợp lệ'`.**
-14. **Ghi chú kiến trúc:** `package.json` không cài `express`; server dùng `node:http`. Do đó ở Pha 2, `server/bookings.js` được tách thành module ESM export `handleBookingRoutes(request, response, url, {db, send})` thay vì cài thêm dependency mới.
+## 2. Bảng so sánh Lượt A (cùng hội thoại) vs Lượt B (hội thoại mới)
 
-## 3. So sánh số test trước và sau refactor
+*(Ghi chú cách đếm: theo từng mục trong bảng gộp mục 1; một số phát hiện gộp chung như #4 gồm cả test UI lẫn test API biên.)*
 
-| Giai đoạn | Lệnh chạy | Số suite | Tổng test | Pass | Fail | Skipped | File bằng chứng |
-|---|---|---:|---:|---:|---:|---:|---|
-| Starter ban đầu (trước Pha 1) | `npm test` | 3 | 27 | 27 | 0 | 0 | (baseline trước khi thêm test) |
-| Sau Pha 1 (sau khi thêm characterization tests, trước refactor) | `npm test` | 4 | 43 | 43 | 0 | 0 | `evidence/test-before-refactor.txt` |
-| Sau Pha 2 (sau khi tách `server/bookings.js`, **không sửa file test**) | `npm test` | 4 | 43 | 43 | 0 | 0 | `evidence/test-after-refactor.txt` |
+| Tiêu chí | Lượt A (cùng hội thoại) | Lượt B (hội thoại mới) |
+|---|---|---|
+| **Số phát hiện đúng** | **9** phát hiện đúng (#1, #3, #4, #5, #6, #7, #9, #12, #13) + **1** giả định nghiệp vụ cần xác nhận (#14) | **10** phát hiện đúng (#1, #2, #3, #4, #6, #7, #8, #10, #11, #12) — trong đó có **4 phát hiện mới** mà A bỏ sót (#2 `+8` vs `%2B8`, #8 `date=` rỗng, #10 trùng màu focus/invalid, #11 mobile ≤360px) và bắt sâu hơn ở #6 (`Object.create(null)` throw `TypeError`) |
+| **Số phát hiện sai** | **0** | **1** (#15 lệch bối cảnh bài tập vì yêu cầu Ex10 bắt buộc nộp file log trong `evidence/`) |
+| **Đường sai có được thử không?** | **Có.** Tự chạy probe cho `parseMinCapacity` (`""`, `"   "`, `\t8\n`, `\u00a08\u00a0`, `-0`, `0`, `00`, `8.0`, `8,5`, `８`, `NaN`, `Infinity`, `[8]`, `true`, `{}`, `9007199254740992`…) và API (`8&abc`, `6&20`, `abc&8`, `date`+`-1`, SQLi, `__proto__`, `/api/health`). | **Có (rộng hơn).** Chạy `npm test` (51/51 pass), probe thêm cả **`+8` vs `%2B8`**, **`=&abc`**, **`date=&minCapacity=8`**, **`[]`**, **`Object.create(null)`**, **`8\0`**, **chuỗi 500/1000 số**, và **`POST /api/rooms`**. |
+| **Thời gian** | `~2 phút` | `Chưa điền ([số phút])` *(cần bổ sung thời gian thực tế bạn đo được cho Lượt B)* |
 
-## 4. Lịch sử commit & danh sách file đã đổi
+### Kết luận: Khi nào review cùng hội thoại, khi nào mở hội thoại mới?
+- **Nên review ngay cùng hội thoại (Lượt A)** khi:
+  - Thay đổi nhỏ, cần phản hồi nhanh để tự kiểm tra logic vừa viết, độ rộng CSS, hoặc giả định nghiệp vụ (`0`, debounce, trải nghiệm nhập liệu) vì agent đã nắm rõ bối cảnh đề bài và quy ước bài nộp (không gợi ý sai việc bỏ `evidence/*.txt`).
+- **Nên mở hội thoại mới (Lượt B)** khi:
+  - Cần review độc lập, không bị thiên kiến xác nhận (*confirmation bias*) từ quá trình tự code. Thực tế ở Ex10, **Lượt B không bị "quen tay"** nên đã phát hiện được những góc khuất nghiêm trọng/tinh vi mà Lượt A bỏ sót: **HTTP `+8` vs `%2B8`**, **`Object.create(null)` gây `TypeError`**, **xóa trắng `date` hiện `"Còn trống cả ngày"`**, **màu focus trùng màu invalid**, và **rớt dòng nút `Xóa lọc` trên mobile hẹp**.
+- **Kết hợp tốt nhất:** Dùng Lượt A để rà nhanh ngay sau khi code xong; sau đó mở Lượt B để soát độc lập trước khi merge/nộp bài (kèm dán lại quy tắc dự án/ngữ cảnh nộp bài để tránh cảnh báo lệch bối cảnh như #15).
 
-Các commit được tách riêng đúng theo từng pha:
+---
 
-1. `8632a63` — `chore: initial starter booking app` (baseline mã nguồn ban đầu)
-2. `41b7f43` — `test: add characterization tests for booking routes` (Pha 1)
-   - `tests/booking.characterization.test.js` (mới)
-   - `evidence/test-before-refactor.txt` (mới)
-3. `c5b55a2` — `refactor: extract booking routes to server/bookings.js` (Pha 2)
-   - `server/bookings.js` (mới, 250 dòng)
-   - `server/index.js` (sửa: rút gọn từ 301 dòng xuống 89 dòng, `-215/+3` trong diff pha 2)
-   - `evidence/test-after-refactor.txt` (mới)
-   - `evidence/git-diff-stat.txt` (mới)
-4. Commit Pha 3 (tài liệu & `.gitignore`): `answers.md`, `ai-log.md`, `.gitignore`.
+## 3. Tóm tắt các sửa lỗi đã thực hiện
 
-Trích nội dung `evidence/git-diff-stat.txt` (tại thời điểm Pha 2):
+1. [`src/capacity.js`](src/capacity.js): Thêm `CAPACITY_TOO_LARGE_MESSAGE` và `DUPLICATE_CAPACITY_MESSAGE`; kiểm tra `typeof raw !== 'string'` (an toàn với `[]`, `[8]`, `Object.create(null)`); chỉ trim whitespace ASCII (từ chối NBSP `\u00a0`).
+2. [`server/bookings.js`](server/bookings.js): Thêm `extractRawMinCapacityValues(url.search)` để chặn tham số `minCapacity` bị lặp (`400`) và từ chối dấu `+` chưa encode trong `?minCapacity=+8` (`400`), vẫn giữ `?minCapacity=%208%20` (`200`).
+3. [`src/RoomsView.jsx`](src/RoomsView.jsx): Thêm `loadedKey` chống chớp dữ liệu cũ; debounce `200ms`; nút `Thử lại` khi lỗi API; trả focus về input khi bấm `Xóa lọc`; gắn `aria-describedby` theo `activeError`; hiển thị nhắc chọn ngày khi `date` rỗng thay vì báo `"Còn trống cả ngày"`.
+4. [`src/styles.css`](src/styles.css): Tăng `.filter-input` lên `176px`; tách màu focus vs invalid; bổ sung `.capacity-filter-controls` và `.error-row` để hiển thị gọn trên mobile ≤360px.
+5. [`tests/rooms-filter.test.js`](tests/rooms-filter.test.js): Bổ sung test helper & API cho toàn bộ case biên (param lặp, `+8` vs `%2B8`, `MAX_SAFE_INTEGER` / vượt ngưỡng, `Object.create(null)`, `[]`, `[8]`, NBSP, `8%00`, `cancelled` cùng ngày, kiểm không có `bookedSlots` khi thiếu `date`, SQLi).
 
-```text
-=== git status ===
-On branch main
-Changes not staged for commit:
-	modified:   server/index.js
-
-Untracked files:
-	evidence/git-diff-stat.txt
-	evidence/test-after-refactor.txt
-	server/bookings.js
-
-=== git diff --stat ===
- server/index.js | 218 +-------------------------------------------------------
- 1 file changed, 3 insertions(+), 215 deletions(-)
-```
-
-**Xác nhận:** Không có bất kỳ file test nào trong `tests/` bị chỉnh sửa ở Pha 2.
-
-## 5. Hướng dẫn kiểm tra thủ công trên web & ảnh chụp cần lưu vào `evidence/`
-
-Chạy ứng dụng để kiểm tra trên trình duyệt:
-
-```bash
-npm install
-npm run build
-npm start
-```
-
-Mở `http://localhost:5191` (hoặc chạy song song `npm run server` và `npm run dev` tại `http://localhost:5190`), kiểm tra các luồng sau và **chụp màn hình lưu vào thư mục `evidence/`**:
-
-1. **Đặt lịch đơn (`evidence/manual-create-single.png`):**
-   - Ở màn `Phòng họp`, chọn một ngày tương lai (hiển thị dạng `DD/MM/YYYY`), bấm `Đặt phòng này`.
-   - Điền tiêu đề, giờ bắt đầu–kết thúc, bấm `Đặt phòng`.
-   - Xác nhận thẻ lịch mới xuất hiện ở màn `Lịch của tôi` với trạng thái `Đã đặt` và khung giờ đó hiện `HH:MM–HH:MM đã đặt` ở `Phòng họp`.
-2. **Hủy một lịch (`evidence/manual-cancel-single.png`):**
-   - Ở màn `Lịch của tôi`, bấm `Hủy lịch` trên một thẻ `Đã đặt`.
-   - Xác nhận hộp thoại hỏi xác nhận bằng tiếng Việt xuất hiện; thử bấm hủy bỏ thao tác để kiểm tra lịch vẫn giữ `Đã đặt`.
-   - Bấm lại `Hủy lịch` → xác nhận đồng ý → tải lại trang (`F5`).
-   - Xác nhận thẻ vẫn còn hiển thị với nhãn `Đã hủy`, không còn nút `Hủy lịch`, và khung giờ ở `Phòng họp` được mở lại.
-3. **Hủy chuỗi lặp (`evidence/manual-cancel-series.png`):**
-   - Đặt một lịch lặp hằng tuần (ví dụ 3 tuần liên tiếp).
-   - Ở màn `Lịch của tôi`, chọn hủy từ buổi thứ 2 trở đi (`following`).
-   - Xác nhận buổi 1 vẫn `Đã đặt`, buổi 2 và buổi 3 chuyển thành `Đã hủy` (tải lại trang vẫn đúng).
-4. **Kiểm tra hiển thị `AGENTS.md` (tuỳ chọn, gộp chung ảnh trên):**
-   - Thanh điều hướng trên cùng: `Đặt phòng họp` (`#b3121b`), 3 mục `Đặt phòng`, `Phòng họp`, `Lịch của tôi`.
-   - Mọi ngày hiển thị dạng `DD/MM/YYYY`, danh sách dùng thẻ (card), không có `<table>`.
-   - Không có màn đăng nhập, không có chức năng thêm/sửa/xóa phòng họp.
+### Kết quả kiểm thử & build sau khi sửa
+Xem chi tiết tại [`evidence/test-after-fix.txt`](evidence/test-after-fix.txt):
+- `npm test`: **53/53 pass**, `0 fail`, `6 suites` (`554.88ms`).
+- `npm run build`: **Thành công** (`dist/assets/index-on3sXUde.js` 200.71 kB, `518ms`).

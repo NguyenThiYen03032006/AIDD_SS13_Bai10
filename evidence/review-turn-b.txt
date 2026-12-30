@@ -1,0 +1,22 @@
+Lượt B — Review hội thoại mới (commit e9d663e, thời gian: [số phút])
+
+Đã review commit mới nhất e9d663e (feat: filter rooms by capacity) đối chiếu với feature-request.md và AGENTS.md. Không có file nào bị sửa đổi.
+
+Các phát hiện:
+1. [TB] server/bookings.js:24 — Bỏ qua tham số minCapacity bị lặp (HTTP Parameter Pollution): ?minCapacity=8&minCapacity=abc, ?minCapacity=1&minCapacity=20, ?minCapacity=&minCapacity=abc đều trả 200.
+2. [TB] server/bookings.js:24, src/capacity.js:7 — Xử lý dấu + không nhất quán giữa URL thô và URL encode: GET /api/rooms?minCapacity=+8 -> 200 (URLSearchParams đổi + thành khoảng trắng rồi trim thành 8), trong khi ?minCapacity=%2B8 và parseMinCapacity('+8') trả 400.
+3. [TB] src/RoomsView.jsx:16-21, 110-150 — Nhấp nháy dữ liệu cũ (stale rooms) khi chuyển hợp lệ -> không hợp lệ -> hợp lệ.
+4. [TB] tests/rooms-filter.test.js:1-111 — Thiếu hoàn toàn test UI/component và thiếu nhiều edge case API (param lặp, +8 vs %2B8, minCapacity=1/6/7, 08, %208%20, MAX_SAFE_INTEGER / vượt ngưỡng, cancelled cùng ngày, Unicode ８, null byte 8%00, SQLi dấu nháy/chấm phẩy).
+5. [Thấp] server/bookings.js:33, src/RoomsView.jsx:28, 121 — (Liên quan, có từ trước) Xóa trắng ngày lọc khiến phòng đã đặt bị hiển thị "Còn trống cả ngày" (date=&minCapacity=8 trả không có bookedSlots, UI fallback []).
+6. [Thấp] src/capacity.js:7 — Thiếu kiểm tra kiểu dữ liệu trước String(raw) và chấp nhận NBSP \u00a0: [] -> {ok:true, value:null}, [8] -> {ok:true, value:8}, Object.create(null) -> throw TypeError, '8\u00a0' -> {ok:true, value:8}.
+7. [Thấp] src/capacity.js:1, 15-17 — Thông báo lỗi gây hiểu nhầm khi nhập số nguyên dương quá lớn (10000000000000000000 vẫn báo "phải là số nguyên dương (từ 1 trở lên)").
+8. [Thấp] src/styles.css:124-131 — Trạng thái lỗi và focus của ô lọc có cùng màu viền (#b3121b).
+9. [Thấp] src/styles.css:470-483 — Bố cục mobile hẹp (<=360px) khiến nút Xóa lọc rớt dòng lẻ loi.
+10. [Thấp] src/RoomsView.jsx:88-112 — Chi tiết UX/a11y nhỏ: không có nút Thử lại khi lỗi API, mất focus khi xóa lọc, thiếu aria-describedby cho apiError.
+11. [Thấp] evidence/test-after-feature.txt — Commit file log đầu ra test/build vào git (dễ lỗi thời).
+
+Các lệnh và case đã tự chạy kiểm tra:
+- git rev-parse --short HEAD -> e9d663e, git show --stat HEAD, git show HEAD, git status --short.
+- npm test -> 51/51 pass (6 suites, 0 fail, ~497ms).
+- parseMinCapacity: '', '   ', null, undefined, '0', '0000', '-5', '-0', '+8', '8.5', '8.0', '1e2', 'abc', '8 người', '08', '８', '1 0', '8\0', '8\u00a0', MAX_SAFE_INTEGER, 9007199254740992, 1000 chữ số '9', [], [8], true/false, Object.create(null).
+- GET /api/rooms: +8 (200), %2B8 (400), 8&abc (200), 1&20 (200), =&abc (200), date=&minCapacity=8 (200 không có bookedSlots), date=invalid-date&minCapacity=8 (200), 10000000000000000000 (400), 8%00, 8' OR '1'='1, 1;DROP TABLE rooms;--, %EF%BC%98, 9007199254740992, 500 chữ số, POST /api/rooms (404), các case hợp lệ 1, 6, 7, 8, 08, %208%20, 9007199254740991, kết hợp date=2027-03-15.

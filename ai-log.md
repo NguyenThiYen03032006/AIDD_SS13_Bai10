@@ -1,23 +1,42 @@
-# Nhật ký giao việc
+# Nhật ký giao việc — Ex10
+
+*(Bám cấu trúc mẫu `ai-log.md` của môn học — repo không có sẵn file `templates/ai-log.md`.)*
 
 ## 1. Lời giao đã dùng
 
-| Lần | Lời giao (chép nguyên văn) | Agent trả về gì | Bạn kiểm thế nào |
+| Lần | Lời giao (tóm tắt / nguyên văn ý chính) | Agent trả về gì | Bạn kiểm thế nào |
 |---|---|---|---|
-| 1 | Bạn là Senior Software Engineer Hãy thực hiện tuần tự theo đúng các pha dưới đây — tuyệt đối không gộp bước 1 và bước 2 vào chung một commit. Pha 1: Phân tích API thiếu test, viết characterization test & commit TRƯỚC. Pha 2: Refactor tách lịch sang `server/bookings.js` (KHÔNG sửa file test). Pha 3: Hoàn thiện tài liệu nộp bài (KHÔNG đụng .env, secrets, node_modules). | Đã thực hiện tuần tự 3 pha với các commit tách biệt: (1) `8632a63` baseline starter; (2) `41b7f43` thêm 16 characterization tests trong `tests/booking.characterization.test.js` + `evidence/test-before-refactor.txt` (27 → 43 tests pass); (3) `c5b55a2` tách toàn bộ route/logic phòng & lịch sang `server/bookings.js`, rút gọn `server/index.js` (301 → 89 dòng), không sửa file test, lưu `evidence/test-after-refactor.txt` và `evidence/git-diff-stat.txt` (43/43 pass); (4) Tạo `answers.md`, `ai-log.md`, củng cố `.gitignore`. | Chạy lại `git log --oneline`, `git show --stat 41b7f43 c5b55a2`, đối chiếu `evidence/test-before-refactor.txt` và `evidence/test-after-refactor.txt`, tự kiểm tra thủ công các luồng đặt lịch / hủy một lịch / hủy chuỗi lặp trên trình duyệt và chụp ảnh vào `evidence/`. |
+| 1 — Pha 1 (Triển khai) | Đọc `ex10/docs/feature-request.md` và mã nguồn; triển khai đầy đủ backend/frontend/validate cho tính năng lọc phòng theo số người; chạy test/build lưu `evidence/test-after-feature.txt`; kiểm tra `.gitignore`; commit riêng `feat: filter rooms by capacity`. | Tạo `src/capacity.js`, cập nhật `server/bookings.js`, `src/RoomsView.jsx`, `src/styles.css`, thêm `tests/rooms-filter.test.js`, lưu `evidence/test-after-feature.txt` (51/51 pass, `vite build` ok), commit `e9d663e`. | Chạy `git rev-parse --short HEAD`, `git show --stat`, đối chiếu `evidence/test-after-feature.txt`. |
+| 2 — Lượt A (Review cùng hội thoại) | Review commit `e9d663e` (chỉ đọc, không sửa file); kiểm tra logic nghiệp vụ, edge cases, validate, bảo mật, UI/UX, test coverage; trả bảng kết quả và liệt kê case sai đã tự chạy. Thời gian: `~2 phút`. | 10 mục trong bảng gộp (9 lỗi/cải tiến đúng + 1 giả định nghiệp vụ về `0`, 0 sai), lưu tại [`evidence/review-turn-a.txt`](evidence/review-turn-a.txt). | Đọc đối chiếu trực tiếp với code và kết quả probe (`8&abc`, `6&20`, `[8]`, `9007199254740992`…). |
+| 3 — Lượt B (Review hội thoại mới) | Mở hội thoại mới review độc lập commit `e9d663e` (chỉ đọc, không sửa file). Thời gian: `Chưa điền ([số phút])`. | 11 phát hiện (10 đúng — thêm `+8` vs `%2B8`, `date=` rỗng, `Object.create(null)` throw `TypeError`, trùng màu focus/invalid, mobile ≤360px; 1 lệch bối cảnh bài tập là gợi ý ignore `evidence/test-after-feature.txt`), lưu tại [`evidence/review-turn-b.txt`](evidence/review-turn-b.txt). | Tự chạy lại probe xác minh `+8` (`200`) vs `%2B8` (`400`), `[]`, `[8]`, `Object.create(null)`, `8\u00a0`, `=&abc`, `date=&minCapacity=8` trước khi sửa. |
+| 4 — Pha hoàn thiện Ex10 | Gộp bảng phát hiện, so sánh Lượt A vs B theo 4 tiêu chí, rút kết luận, sửa các lỗi đã xác nhận, chạy test/build lưu `evidence/test-after-fix.txt`, cập nhật `answers.md` + `ai-log.md`, hoàn nguyên `package-lock.json`, commit `"Submit homework"`, thêm remote `github` và push. | Đã sửa `src/capacity.js`, `server/bookings.js`, `src/RoomsView.jsx`, `src/styles.css`, mở rộng `tests/rooms-filter.test.js` (53/53 pass, build ok), lưu `evidence/test-after-fix.txt`, cập nhật `answers.md` & `ai-log.md`. | Chạy `npm test`, `npm run build`, `git status`, `git log --oneline`, kiểm tra remote và push GitHub. |
 
-### Ghi chú quyết định kỹ thuật & hành vi lạ
+## 2. Quyết định sửa lỗi từ 2 lượt review
 
-- **Không cài `express`:** `package.json` chỉ có `react`, `react-dom` (server dùng `node:http` và `node:sqlite`). Đã chọn cách tách `server/bookings.js` thành module ESM export `handleBookingRoutes(request, response, url, {db, send})` gắn vào `server/index.js` để không thêm dependency ngoài phạm vi.
-- **Không sửa file test trong Pha 2:** Các test mới được viết ở file riêng `tests/booking.characterization.test.js` trong Pha 1 và giữ nguyên hoàn toàn ở Pha 2.
-- **Các hành vi lạ đã ghi nhận (không sửa khi refactor):**
-  - `GET /api/rooms?date=not-a-date` không validate ngày, trả `200` với `bookedSlots: []`.
-  - `POST /api/bookings` cho phép tạo lịch ở quá khứ/đang diễn ra, không `trim()` `owner`/`title` khi lưu DB, đặt đơn không trả `id`, kiểm `repeatWeekly` theo truthy.
-  - `/cancel` nhận cả `POST` và `PATCH`, mặc định body rỗng hoặc `scope` lạ là `'single'`, idempotent `200` khi hủy lại lịch tương lai đã hủy, luôn trả `status: 'cancelled'` ở top level kể cả khi `bookingId` tham chiếu đã qua và chưa đổi trạng thái.
-  - `/reschedule` kiểm tra khung giờ (`400`) trước khi kiểm tra ID tồn tại (`404`), trả `404` thay vì `405` khi gọi `POST`.
+- **Đã sửa:**
+  - Chặn tham số `minCapacity` bị lặp (HTTP Parameter Pollution) và dấu `+` chưa encode (`?minCapacity=+8`) ở `server/bookings.js`.
+  - Siết kiểm tra kiểu chuỗi (`typeof raw !== 'string'`), chỉ trim whitespace ASCII (từ chối NBSP `\u00a0`), tách riêng thông báo `CAPACITY_TOO_LARGE_MESSAGE` ở `src/capacity.js`.
+  - Chống nhấp nháy dữ liệu cũ bằng `loadedKey`, thêm debounce `200ms`, nút `Thử lại` khi lỗi API, trả focus về ô nhập khi bấm `Xóa lọc`, gắn `aria-describedby` cho cả lỗi API, nhắc chọn ngày khi `date` rỗng ở `src/RoomsView.jsx`.
+  - Mở rộng `.filter-input` lên `176px`, tách màu focus vs invalid, chỉnh bố cục mobile ≤360px ở `src/styles.css`.
+  - Bổ sung test helper & API cho toàn bộ case biên ở `tests/rooms-filter.test.js`.
+- **Chủ đích không sửa (kèm lý do):**
+  - **Không chuyển `evidence/test-after-feature.txt` sang `.gitignore`** (gợi ý #15 của Lượt B): vì đề bài Ex10 yêu cầu nộp bằng chứng log test trong thư mục `evidence/`.
+  - **Không đổi hành vi `GET /api/rooms` khi thiếu/sai `date` ở backend**: giữ nguyên để không phá characterization test của Ex09 (`tests/booking.characterization.test.js`); xử lý cảnh báo người dùng ở frontend khi xóa trắng ngày.
+  - **Giữ chặn `minCapacity=0` (`400`)** và **giữ ẩn thẻ phòng cũ khi input lỗi**: cần xác nhận lại nếu chị Linh muốn đổi quy ước nghiệp vụ.
 
-## 2. Một chỗ agent làm lệch hoặc làm thiếu
+## 3. Liên kết bằng chứng
 
-- Lệch gì: Thư mục `starter-booking-app` ban đầu chưa khởi tạo git repository (`.git` chưa tồn tại) và chưa có `node_modules` (tuy nhiên `npm test` vẫn chạy được bằng Node 24 built-in `node --test` và `node:sqlite`). Ngoài ra, agent không thể tự chụp ảnh màn hình kiểm tra thủ công trên trình duyệt để hoàn thiện toàn bộ minh chứng UI.
-- Phát hiện bằng cách nào: Khi chạy `git status` báo `fatal: not a git repository`, và khi kiểm tra `Test-Path node_modules` trả `False`.
-- Đã xử lý và kiểm lại ra sao: Đã chạy `git init -b main` và tạo commit baseline `8632a63` (`chore: initial starter booking app`) trước khi thực hiện Pha 1 (`41b7f43`) và Pha 2 (`c5b55a2`), để đảm bảo lịch sử git tách bạch rõ từng pha. Ghi rõ hướng dẫn chạy `npm install`, `npm run build`, `npm start` và danh sách ảnh cần tự chụp trên trình duyệt vào `answers.md`.
+- Review Lượt A: [`evidence/review-turn-a.txt`](evidence/review-turn-a.txt)
+- Review Lượt B: [`evidence/review-turn-b.txt`](evidence/review-turn-b.txt)
+- Test & build sau Pha 1: [`evidence/test-after-feature.txt`](evidence/test-after-feature.txt) (51/51 pass)
+- Test & build sau khi sửa lỗi: [`evidence/test-after-fix.txt`](evidence/test-after-fix.txt) (53/53 pass)
+- Bảng tổng hợp & so sánh 2 lượt review: [`answers.md`](answers.md)
+
+## 4. Điểm agent làm lệch hoặc cần lưu ý thêm
+
+- **Lệch / thiếu gì:**
+  1. Ở Pha 1, Lượt A (cùng hội thoại) bỏ sót các góc khuất như `?minCapacity=+8` (`200` vs `%2B8` `400`), `Object.create(null)` làm helper ném `TypeError`, và `date=` rỗng khiến UI hiện sai `"Còn trống cả ngày"`.
+  2. Repo không có sẵn `templates/ai-log.md` nên đã bám theo cấu trúc file `ai-log.md` hiện có.
+  3. Thời gian Lượt B trong lời giao còn để placeholder `[số phút]` nên chưa tự điền số liệu giả; cần cập nhật số phút thực tế.
+  4. Chưa có bộ test UI/E2E tự động (`@testing-library/react` / Playwright chưa cài) nên các luồng hiển thị trên trình duyệt cần được kiểm tra thủ công thêm.
+- **Đã xử lý ra sao:** Mở hội thoại mới cho Lượt B, tự chạy probe kiểm chứng độc lập từng phát hiện rồi mới sửa, giữ minh bạch mọi placeholder chưa có số liệu thật và chạy lại toàn bộ 53/53 tests + `vite build`.

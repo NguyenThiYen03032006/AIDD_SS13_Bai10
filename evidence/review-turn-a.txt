@@ -1,0 +1,18 @@
+Lượt A — Review cùng hội thoại (commit e9d663e, thời gian: ~2 phút)
+
+Các phát hiện đã ghi nhận:
+1. [TB] tests/rooms-filter.test.js:1-111 — Chưa có test giao diện (component/E2E) cho màn Phòng họp (RoomsView.jsx).
+2. [TB] server/bookings.js:24 — url.searchParams.get('minCapacity') bỏ qua tham số minCapacity bị lặp (?minCapacity=8&minCapacity=abc trả 200 rooms=[2,3], ?minCapacity=6&minCapacity=20 trả 200 rooms=[1,2,3]).
+3. [TB] src/RoomsView.jsx:16-20, 111-118 — Chuyển trạng thái không hợp lệ -> hợp lệ chớp dữ liệu rooms/empty-state cũ trong 1 frame trước khi useEffect đặt loading = true.
+4. [TB] src/RoomsView.jsx:16-62 — Không debounce khi gõ minCapacityInput, gửi request trên mỗi ký tự.
+5. [Thấp] src/capacity.js:15-17 — Thông báo lỗi cho số vượt Number.MAX_SAFE_INTEGER (9007199254740992) chưa chính xác về ngữ nghĩa.
+6. [Thấp] src/capacity.js:7 — Ép kiểu String(raw).trim() chấp nhận mảng 1 phần tử ([8] -> {ok:true, value:8}).
+7. [Thấp] src/RoomsView.jsx:111 — Ẩn toàn bộ danh sách phòng khi nhập sai (vẫn có tiêu đề, thanh lọc, báo lỗi đỏ nên không phải màn trắng).
+8. [Thấp] src/styles.css:113-122 — width: 150px hơi hẹp cho placeholder "Tất cả (VD: 8)".
+9. [Thấp] src/RoomsView.jsx:90-92 — aria-describedby không gắn khi có apiError; nút Xóa lọc vẫn hiện khi chỉ gõ khoảng trắng.
+10. [Thấp] tests/rooms-filter.test.js:1-111 — Thiếu test biên: trùng param minCapacity, date hợp lệ + minCapacity âm, -0, NaN, Infinity, chữ số full-width ８, xác nhận không có bookedSlots khi thiếu date.
+11. [Thấp] src/capacity.js:15 — Giả định nghiệp vụ: nhập 0 bị từ chối (400, từ 1 trở lên), cần xác nhận lại với chị Linh.
+
+Các probe đã chạy:
+- parseMinCapacity: "", "   ", "\t8\n", "\u00A08\u00A0", "-0", "0", "00", "8.0", "8,5", "８", "NaN", "Infinity", [8], true, {}, "000008", "9007199254740992", "9007199254740991".
+- API: ?minCapacity=8&minCapacity=abc (200), ?minCapacity=6&minCapacity=20 (200), ?minCapacity=abc&minCapacity=8 (400), ?date=2030-06-15&minCapacity=-1 (400), -0, 8.0, %EF%BC%98, 9007199254740992, 9007199254740991, %208%0A, NaN, Infinity, __proto__, SQLi, /api/health.

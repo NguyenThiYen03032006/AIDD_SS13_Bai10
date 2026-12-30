@@ -104,6 +104,12 @@ body {
   gap: 8px;
 }
 
+.capacity-filter-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .filter-label {
   font-size: 0.9rem;
   font-weight: 500;
@@ -111,7 +117,7 @@ body {
 }
 
 .filter-input {
-  width: 150px;
+  width: 176px;
   background-color: var(--surface);
   border: 1px solid #d1d5db;
   border-radius: 8px;
@@ -122,17 +128,32 @@ body {
 }
 
 .filter-input:focus {
-  outline: 2px solid rgba(179, 18, 27, 0.2);
-  border-color: var(--primary);
+  outline: 2px solid rgba(75, 85, 99, 0.25);
+  border-color: #4b5563;
 }
 
-.filter-input.invalid {
+.filter-input.invalid,
+.filter-input.invalid:focus {
   border-color: var(--primary);
+  background-color: #fef2f2;
+  outline: 2px solid rgba(179, 18, 27, 0.2);
 }
 
 .btn-clear-filter {
   padding: 7px 12px;
   font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.error-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.error-row .feedback {
+  margin: 0;
 }
 
 .filter-feedback {
@@ -477,9 +498,20 @@ body {
     width: 100%;
   }
 
+  .capacity-filter {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .capacity-filter-controls {
+    width: 100%;
+  }
+
   .filter-input {
     flex: 1;
-    min-width: 120px;
+    width: auto;
+    min-width: 0;
   }
 
   .card-grid {

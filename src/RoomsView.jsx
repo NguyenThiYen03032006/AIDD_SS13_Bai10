@@ -1,21 +1,53 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import DateField from './DateField.jsx';
 import {parseMinCapacity} from './capacity.js';
+
+const FILTER_DEBOUNCE_MS = 200;
 
 export default function RoomsView({onBookRoom}) {
   const [date, setDate] = useState('2027-03-15');
   const [minCapacityInput, setMinCapacityInput] = useState('');
+  const [debouncedCapacity, setDebouncedCapacity] = useState(null);
   const [rooms, setRooms] = useState([]);
+  const [loadedKey, setLoadedKey] = useState('');
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState('');
+  const [retryToken, setRetryToken] = useState(0);
+  const inputRef = useRef(null);
 
   const capacityResult = parseMinCapacity(minCapacityInput);
-  const activeError = capacityResult.ok ? apiError : capacityResult.error;
   const minCapacity = capacityResult.ok ? capacityResult.value : null;
+  const activeError = capacityResult.ok ? apiError : capacityResult.error;
+  const hasDate = Boolean(date);
+  const currentKey = `${date}|${minCapacity ?? ''}`;
+  const isStale = loadedKey !== currentKey;
 
   useEffect(() => {
     if (!capacityResult.ok) {
+      setDebouncedCapacity(null);
+      return undefined;
+    }
+    if (minCapacity === null) {
+      setDebouncedCapacity(null);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedCapacity(minCapacity);
+    }, FILTER_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [capacityResult.ok, minCapacity]);
+
+  useEffect(() => {
+    if (!capacityResult.ok || !hasDate) {
+      setRooms([]);
+      setLoadedKey('');
       setLoading(false);
+      setApiError('');
+      return undefined;
+    }
+
+    if (minCapacity !== debouncedCapacity) {
+      setLoading(true);
       setApiError('');
       return undefined;
     }
@@ -42,12 +74,16 @@ export default function RoomsView({onBookRoom}) {
         return payload;
       })
       .then((data) => {
-        if (!cancelled) setRooms(data);
+        if (!cancelled) {
+          setRooms(data);
+          setLoadedKey(currentKey);
+        }
       })
       .catch((err) => {
         if (err.name === 'AbortError') return;
         if (!cancelled) {
           setRooms([]);
+          setLoadedKey('');
           setApiError(err.message || 'Không tải được danh sách phòng');
         }
       })
@@ -59,7 +95,13 @@ export default function RoomsView({onBookRoom}) {
       cancelled = true;
       controller.abort();
     };
-  }, [date, minCapacity, capacityResult.ok]);
+  }, [date, hasDate, minCapacity, debouncedCapacity, capacityResult.ok, currentKey, retryToken]);
+
+  const handleClearFilter = () => {
+    setMinCapacityInput('');
+    setDebouncedCapacity(null);
+    inputRef.current?.focus();
+  };
 
   return (
     <section className="page-section">
@@ -78,36 +120,52 @@ export default function RoomsView({onBookRoom}) {
           <label htmlFor="room-capacity-filter" className="filter-label">
             Số người dự họp:
           </label>
-          <input
-            id="room-capacity-filter"
-            type="text"
-            inputMode="numeric"
-            className={`filter-input ${!capacityResult.ok ? 'invalid' : ''}`}
-            placeholder="Tất cả (VD: 8)"
-            value={minCapacityInput}
-            onChange={(event) => setMinCapacityInput(event.target.value)}
-            aria-invalid={!capacityResult.ok}
-            aria-describedby={!capacityResult.ok ? 'room-filter-error' : undefined}
-          />
-          {minCapacityInput !== '' && (
-            <button
-              type="button"
-              className="btn-secondary btn-clear-filter"
-              onClick={() => setMinCapacityInput('')}
-            >
-              Xóa lọc
-            </button>
-          )}
+          <div className="capacity-filter-controls">
+            <input
+              ref={inputRef}
+              id="room-capacity-filter"
+              type="text"
+              inputMode="numeric"
+              className={`filter-input ${!capacityResult.ok ? 'invalid' : ''}`}
+              placeholder="Tất cả (VD: 8)"
+              value={minCapacityInput}
+              onChange={(event) => setMinCapacityInput(event.target.value)}
+              aria-invalid={!capacityResult.ok}
+              aria-describedby={activeError ? 'room-filter-error' : undefined}
+            />
+            {minCapacityInput !== '' && (
+              <button
+                type="button"
+                className="btn-secondary btn-clear-filter"
+                onClick={handleClearFilter}
+              >
+                Xóa lọc
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {activeError && (
-        <p id="room-filter-error" className="feedback error filter-feedback" role="alert">
-          {activeError}
-        </p>
+        <div className="error-row filter-feedback">
+          <p id="room-filter-error" className="feedback error" role="alert">
+            {activeError}
+          </p>
+          {capacityResult.ok && apiError && (
+            <button
+              type="button"
+              className="btn-secondary btn-clear-filter"
+              onClick={() => setRetryToken((count) => count + 1)}
+            >
+              Thử lại
+            </button>
+          )}
+        </div>
       )}
 
-      {!capacityResult.ok ? null : loading ? (
+      {!hasDate ? (
+        <p className="muted-text empty-state">Vui lòng chọn ngày để xem khung giờ đã đặt.</p>
+      ) : !capacityResult.ok ? null : loading || isStale ? (
         <p className="muted-text">Đang tải danh sách phòng...</p>
       ) : apiError ? null : rooms.length === 0 ? (
         <p className="muted-text empty-state">

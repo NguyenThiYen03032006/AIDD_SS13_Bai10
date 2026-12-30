@@ -1,5 +1,9 @@
 import {randomUUID} from 'node:crypto';
-import {parseMinCapacity} from '../src/capacity.js';
+import {
+  DUPLICATE_CAPACITY_MESSAGE,
+  INVALID_CAPACITY_MESSAGE,
+  parseMinCapacity,
+} from '../src/capacity.js';
 import {
   addDaysISO,
   generateWeeklyDates,
@@ -19,8 +23,37 @@ const isFilled = (value) => typeof value === 'string' && value.trim() !== '';
 const isValidISODate = (date) =>
   typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && addDaysISO(date, 0) === date;
 
+const extractRawMinCapacityValues = (search) => {
+  if (!search) return [];
+  const values = [];
+  for (const pair of search.slice(1).split('&')) {
+    if (!pair) continue;
+    const eqIdx = pair.indexOf('=');
+    const rawKey = eqIdx === -1 ? pair : pair.slice(0, eqIdx);
+    const rawValue = eqIdx === -1 ? '' : pair.slice(eqIdx + 1);
+    let decodedKey;
+    try {
+      decodedKey = decodeURIComponent(rawKey.replace(/\+/g, ' '));
+    } catch {
+      continue;
+    }
+    if (decodedKey === 'minCapacity') {
+      values.push(rawValue);
+    }
+  }
+  return values;
+};
+
 const handleGetRooms = (response, url, db, send) => {
   const date = url.searchParams.get('date');
+  const rawCapacityValues = extractRawMinCapacityValues(url.search);
+  if (rawCapacityValues.length > 1) {
+    return send(response, 400, {error: DUPLICATE_CAPACITY_MESSAGE});
+  }
+  if (rawCapacityValues.length === 1 && rawCapacityValues[0].includes('+')) {
+    return send(response, 400, {error: INVALID_CAPACITY_MESSAGE});
+  }
+
   const capacityResult = parseMinCapacity(url.searchParams.get('minCapacity'));
   if (!capacityResult.ok) {
     return send(response, 400, {error: capacityResult.error});

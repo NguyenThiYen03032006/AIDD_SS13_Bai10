@@ -1,0 +1,91 @@
+
+> test
+> node --test
+
+▶ Booking API
+  ✔ creates a single booking and reflects it in bookings and room availability (19.4297ms)
+  ✔ rejects invalid booking payloads with 400 (9.3453ms)
+  ✔ rejects overlapping bookings in the same room but allows adjacent slots and other rooms (20.7242ms)
+  ✔ handles weekly recurring bookings, validation, and partial conflicts (17.4991ms)
+  ✔ cancels a booking by status and frees the slot for re-booking (18.4ms)
+  ✔ cancels following occurrences in a weekly series (14.9475ms)
+  ✔ returns 404 when cancelling a non-existent booking (2.0262ms)
+  ✔ (1) allows cancelling a booking that starts in the future (14.2523ms)
+  ✔ (2) rejects cancelling a booking that has already started or passed with 409 and Vietnamese message, keeping status booked (17.2179ms)
+  ✔ (3) cancelling following occurrences only cancels unstarted occurrences (15.2109ms)
+  ✔ returns 404 when rescheduling a non-existent booking (1.7356ms)
+  ✔ rejects invalid time ranges when rescheduling with 400 (12.2028ms)
+  ✔ rejects rescheduling a cancelled booking with 409 and keeps original times (16.0111ms)
+  ✔ rejects rescheduling a past or ongoing booking with 409 and keeps original times (16.9189ms)
+✔ Booking API (397.2936ms)
+▶ Booking API characterization tests
+  ✔ GET /api/health returns 200 with { ok: true } (5.6102ms)
+  ✔ GET /api/rooms without date returns rooms ordered by id without bookedSlots (2.4385ms)
+  ✔ GET /api/rooms with date returns bookedSlots sorted by startTime and excludes cancelled bookings (33.4873ms)
+  ✔ GET /api/rooms with invalid date does not validate format and returns 200 with empty bookedSlots (2.612ms)
+  ✔ GET /api/bookings filters strictly by owner, treats empty owner as all, and returns sorted joined shape (6.1989ms)
+  ✔ POST /api/bookings creates a clean weekly recurring series when no conflicts exist (6.6973ms)
+  ✔ POST /api/bookings rejects recurring series when all weeks conflict with 409 (13.7617ms)
+  ✔ POST /api/bookings rejects weeks > 12 or non-integer weeks and blank owner with 400 (9.9346ms)
+  ✔ POST /api/bookings currently stores untrimmed owner and title verbatim (7.2314ms)
+  ✔ POST /api/bookings/:id/cancel works like PATCH and empty body defaults to single scope (11.4362ms)
+  ✔ PATCH /api/bookings/:id/cancel is idempotent for already-cancelled future booking and falls back to single on non-series or unknown scope (13.1358ms)
+  ✔ PATCH /api/bookings/:id/cancel with scope following returns 409 when all remaining occurrences have passed (9.7944ms)
+  ✔ PATCH /api/bookings/:id/reschedule allows moving onto a cancelled slot or adjacent slot, and rejects broken JSON or POST method (26.6051ms)
+  ✔ PATCH /api/bookings/:id/reschedule validates time range before checking existence (400 instead of 404) (1.1101ms)
+  ✔ PATCH /api/bookings/:id/cancel with unknown scope silently treats it as single, leaving other series rows booked (13.1969ms)
+  ✔ GET /api/unknown returns 404 with Vietnamese error (1.9652ms)
+✔ Booking API characterization tests (359.3988ms)
+▶ date helpers
+  ✔ formatDateVN converts YYYY-MM-DD to DD/MM/YYYY (0.6169ms)
+  ✔ formatDateVN handles empty or non-ISO values gracefully (0.087ms)
+  ✔ addDaysISO adds days across month and year boundaries (2.351ms)
+  ✔ generateWeeklyDates returns weekly ISO dates for the given week count (1.14ms)
+  ✔ isBookingNotStarted checks future date and same-day start time (0.1843ms)
+  ✔ isValidTimeRange validates HH:MM format and endTime > startTime (0.2981ms)
+  ✔ reads the current time as Vietnam time on any machine (0.1597ms)
+✔ date helpers (6.4076ms)
+▶ parseMinCapacity helper
+  ✔ treats empty, ASCII whitespace, null, and undefined as no filter (1.5339ms)
+  ✔ parses valid positive integer strings including MAX_SAFE_INTEGER (0.5933ms)
+  ✔ rejects zero, negative, decimal, text, NBSP, fullwidth digits, null byte, and non-strings safely (0.3573ms)
+  ✔ returns dedicated error when integer exceeds MAX_SAFE_INTEGER (0.154ms)
+✔ parseMinCapacity helper (3.7796ms)
+▶ GET /api/rooms minCapacity filter
+  ✔ returns only rooms with capacity >= minCapacity and omits bookedSlots when date is absent (16.1702ms)
+  ✔ treats boundary capacity inclusively and returns empty array when none match (5.7308ms)
+  ✔ returns all rooms when minCapacity is blank (3.1585ms)
+  ✔ combines date and minCapacity while returning bookedSlots and excluding cancelled bookings (21.3898ms)
+  ✔ rejects duplicate minCapacity query params with 400 (prevents HPP) (4.6826ms)
+  ✔ rejects raw +8 consistently with %2B8 and rejects invalid/malicious values with 400 (13.5343ms)
+✔ GET /api/rooms minCapacity filter (263.8601ms)
+▶ Booking API safety
+  ✔ answers 400 and stays alive on broken JSON (13.4202ms)
+  ✔ rejects a title made of spaces only (3.5934ms)
+  ✔ rejects a date that does not exist (3.6731ms)
+  ✔ rejects a room that does not exist (2.6171ms)
+  ✔ moves a booking to a free time (14.4949ms)
+  ✔ refuses to move a booking onto another one (14.4102ms)
+✔ Booking API safety (277.4645ms)
+ℹ tests 53
+ℹ suites 6
+ℹ pass 53
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 554.8765
+
+
+> build
+> vite build
+
+[36mvite v7.1.5 [32mbuilding for production...[36m[39m
+transforming...
+[32m✓[39m 35 modules transformed.
+rendering chunks...
+computing gzip size...
+[2mdist/[22m[32mindex.html                 [39m[1m[2m  0.40 kB[22m[1m[22m[2m │ gzip:  0.28 kB[22m
+[2mdist/[22m[35massets/index-CsLAS-4y.css  [39m[1m[2m  6.47 kB[22m[1m[22m[2m │ gzip:  1.76 kB[22m
+[2mdist/[22m[36massets/index-on3sXUde.js   [39m[1m[2m200.71 kB[22m[1m[22m[2m │ gzip: 63.23 kB[22m
+[32m✓ built in 518ms[39m
