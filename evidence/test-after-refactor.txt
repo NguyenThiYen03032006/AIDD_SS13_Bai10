@@ -1,0 +1,63 @@
+﻿
+> test
+> node --test
+
+▶ Booking API
+  ✔ creates a single booking and reflects it in bookings and room availability (18.0212ms)
+  ✔ rejects invalid booking payloads with 400 (11.7795ms)
+  ✔ rejects overlapping bookings in the same room but allows adjacent slots and other rooms (20.0053ms)
+  ✔ handles weekly recurring bookings, validation, and partial conflicts (16.8778ms)
+  ✔ cancels a booking by status and frees the slot for re-booking (18.9837ms)
+  ✔ cancels following occurrences in a weekly series (12.009ms)
+  ✔ returns 404 when cancelling a non-existent booking (1.6567ms)
+  ✔ (1) allows cancelling a booking that starts in the future (14.9581ms)
+  ✔ (2) rejects cancelling a booking that has already started or passed with 409 and Vietnamese message, keeping status booked (15.5532ms)
+  ✔ (3) cancelling following occurrences only cancels unstarted occurrences (15.125ms)
+  ✔ returns 404 when rescheduling a non-existent booking (1.715ms)
+  ✔ rejects invalid time ranges when rescheduling with 400 (13.7444ms)
+  ✔ rejects rescheduling a cancelled booking with 409 and keeps original times (15.1182ms)
+  ✔ rejects rescheduling a past or ongoing booking with 409 and keeps original times (17.1909ms)
+✔ Booking API (385.9265ms)
+▶ Booking API characterization tests
+  ✔ GET /api/health returns 200 with { ok: true } (5.538ms)
+  ✔ GET /api/rooms without date returns rooms ordered by id without bookedSlots (3.1971ms)
+  ✔ GET /api/rooms with date returns bookedSlots sorted by startTime and excludes cancelled bookings (30.226ms)
+  ✔ GET /api/rooms with invalid date does not validate format and returns 200 with empty bookedSlots (2.2372ms)
+  ✔ GET /api/bookings filters strictly by owner, treats empty owner as all, and returns sorted joined shape (6.6954ms)
+  ✔ POST /api/bookings creates a clean weekly recurring series when no conflicts exist (5.8294ms)
+  ✔ POST /api/bookings rejects recurring series when all weeks conflict with 409 (14.8957ms)
+  ✔ POST /api/bookings rejects weeks > 12 or non-integer weeks and blank owner with 400 (7.5298ms)
+  ✔ POST /api/bookings currently stores untrimmed owner and title verbatim (5.7487ms)
+  ✔ POST /api/bookings/:id/cancel works like PATCH and empty body defaults to single scope (10.2173ms)
+  ✔ PATCH /api/bookings/:id/cancel is idempotent for already-cancelled future booking and falls back to single on non-series or unknown scope (12.3809ms)
+  ✔ PATCH /api/bookings/:id/cancel with scope following returns 409 when all remaining occurrences have passed (7.2941ms)
+  ✔ PATCH /api/bookings/:id/reschedule allows moving onto a cancelled slot or adjacent slot, and rejects broken JSON or POST method (26.5331ms)
+  ✔ PATCH /api/bookings/:id/reschedule validates time range before checking existence (400 instead of 404) (1.1245ms)
+  ✔ PATCH /api/bookings/:id/cancel with unknown scope silently treats it as single, leaving other series rows booked (13.4257ms)
+  ✔ GET /api/unknown returns 404 with Vietnamese error (2.2386ms)
+✔ Booking API characterization tests (351.2381ms)
+▶ date helpers
+  ✔ formatDateVN converts YYYY-MM-DD to DD/MM/YYYY (0.8756ms)
+  ✔ formatDateVN handles empty or non-ISO values gracefully (0.0961ms)
+  ✔ addDaysISO adds days across month and year boundaries (1.6997ms)
+  ✔ generateWeeklyDates returns weekly ISO dates for the given week count (0.6875ms)
+  ✔ isBookingNotStarted checks future date and same-day start time (0.1335ms)
+  ✔ isValidTimeRange validates HH:MM format and endTime > startTime (0.1486ms)
+  ✔ reads the current time as Vietnam time on any machine (0.1322ms)
+✔ date helpers (5.2644ms)
+▶ Booking API safety
+  ✔ answers 400 and stays alive on broken JSON (12.1954ms)
+  ✔ rejects a title made of spaces only (2.8733ms)
+  ✔ rejects a date that does not exist (2.4321ms)
+  ✔ rejects a room that does not exist (2.8482ms)
+  ✔ moves a booking to a free time (11.9642ms)
+  ✔ refuses to move a booking onto another one (14.8157ms)
+✔ Booking API safety (242.549ms)
+ℹ tests 43
+ℹ suites 4
+ℹ pass 43
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 499.052
