@@ -1,27 +1,55 @@
 import {useEffect, useState} from 'react';
 import DateField from './DateField.jsx';
+import {parseMinCapacity} from './capacity.js';
 
 export default function RoomsView({onBookRoom}) {
   const [date, setDate] = useState('2027-03-15');
+  const [minCapacityInput, setMinCapacityInput] = useState('');
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [apiError, setApiError] = useState('');
+
+  const capacityResult = parseMinCapacity(minCapacityInput);
+  const activeError = capacityResult.ok ? apiError : capacityResult.error;
+  const minCapacity = capacityResult.ok ? capacityResult.value : null;
 
   useEffect(() => {
+    if (!capacityResult.ok) {
+      setLoading(false);
+      setApiError('');
+      return undefined;
+    }
+
+    const controller = new AbortController();
     let cancelled = false;
     setLoading(true);
-    setError('');
+    setApiError('');
 
-    fetch(`/api/rooms?date=${encodeURIComponent(date)}`)
-      .then((response) => {
-        if (!response.ok) throw new Error('Không tải được danh sách phòng');
-        return response.json();
+    const params = new URLSearchParams({date});
+    if (minCapacity !== null) {
+      params.set('minCapacity', String(minCapacity));
+    }
+
+    fetch(`/api/rooms?${params.toString()}`, {signal: controller.signal})
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(payload?.error || 'Không tải được danh sách phòng');
+        }
+        if (!Array.isArray(payload)) {
+          throw new Error('Dữ liệu phòng họp không hợp lệ');
+        }
+        return payload;
       })
       .then((data) => {
         if (!cancelled) setRooms(data);
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message);
+        if (err.name === 'AbortError') return;
+        if (!cancelled) {
+          setRooms([]);
+          setApiError(err.message || 'Không tải được danh sách phòng');
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -29,8 +57,9 @@ export default function RoomsView({onBookRoom}) {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [date]);
+  }, [date, minCapacity, capacityResult.ok]);
 
   return (
     <section className="page-section">
@@ -44,12 +73,48 @@ export default function RoomsView({onBookRoom}) {
           className="date-pill"
           ariaLabel="Lọc theo ngày"
         />
+
+        <div className="capacity-filter">
+          <label htmlFor="room-capacity-filter" className="filter-label">
+            Số người dự họp:
+          </label>
+          <input
+            id="room-capacity-filter"
+            type="text"
+            inputMode="numeric"
+            className={`filter-input ${!capacityResult.ok ? 'invalid' : ''}`}
+            placeholder="Tất cả (VD: 8)"
+            value={minCapacityInput}
+            onChange={(event) => setMinCapacityInput(event.target.value)}
+            aria-invalid={!capacityResult.ok}
+            aria-describedby={!capacityResult.ok ? 'room-filter-error' : undefined}
+          />
+          {minCapacityInput !== '' && (
+            <button
+              type="button"
+              className="btn-secondary btn-clear-filter"
+              onClick={() => setMinCapacityInput('')}
+            >
+              Xóa lọc
+            </button>
+          )}
+        </div>
       </div>
 
-      {error && <p className="feedback error">{error}</p>}
+      {activeError && (
+        <p id="room-filter-error" className="feedback error filter-feedback" role="alert">
+          {activeError}
+        </p>
+      )}
 
-      {loading ? (
+      {!capacityResult.ok ? null : loading ? (
         <p className="muted-text">Đang tải danh sách phòng...</p>
+      ) : apiError ? null : rooms.length === 0 ? (
+        <p className="muted-text empty-state">
+          {minCapacity !== null
+            ? `Không có phòng họp nào đủ sức chứa từ ${minCapacity} người.`
+            : 'Hiện chưa có phòng họp nào.'}
+        </p>
       ) : (
         <div className="card-grid">
           {rooms.map((room) => {

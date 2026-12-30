@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {parseMinCapacity} from '../src/capacity.js';
 import {
   addDaysISO,
   generateWeeklyDates,
@@ -20,7 +21,15 @@ const isValidISODate = (date) =>
 
 const handleGetRooms = (response, url, db, send) => {
   const date = url.searchParams.get('date');
-  const rooms = db.prepare('SELECT * FROM rooms ORDER BY id').all();
+  const capacityResult = parseMinCapacity(url.searchParams.get('minCapacity'));
+  if (!capacityResult.ok) {
+    return send(response, 400, {error: capacityResult.error});
+  }
+
+  const rooms =
+    capacityResult.value === null
+      ? db.prepare('SELECT * FROM rooms ORDER BY id').all()
+      : db.prepare('SELECT * FROM rooms WHERE capacity >= ? ORDER BY id').all(capacityResult.value);
   if (!date) return send(response, 200, rooms);
 
   const slotStmt = db.prepare(

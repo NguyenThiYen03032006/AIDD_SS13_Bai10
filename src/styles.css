@@ -90,7 +90,61 @@ body {
 }
 
 .filter-bar {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.capacity-filter {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-label {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.filter-input {
+  width: 150px;
+  background-color: var(--surface);
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  color: var(--text);
+}
+
+.filter-input:focus {
+  outline: 2px solid rgba(179, 18, 27, 0.2);
+  border-color: var(--primary);
+}
+
+.filter-input.invalid {
+  border-color: var(--primary);
+}
+
+.btn-clear-filter {
+  padding: 7px 12px;
+  font-size: 0.85rem;
+}
+
+.filter-feedback {
+  margin: 0 0 16px;
+}
+
+.empty-state {
+  background-color: var(--surface);
+  border: 1px dashed #d1d5db;
+  border-radius: 12px;
+  padding: 20px;
+  margin: 0;
 }
 
 .date-field {
@@ -411,6 +465,21 @@ body {
 
   .nav-link {
     padding: 8px 2px;
+  }
+
+  .filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .date-field,
+  .capacity-filter {
+    width: 100%;
+  }
+
+  .filter-input {
+    flex: 1;
+    min-width: 120px;
   }
 
   .card-grid {
